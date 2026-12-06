@@ -505,7 +505,7 @@ let free=0;document.addEventListener('pointerlockerror',()=>free=1);
 addEventListener('mousedown',e=>{if(phase=='menu'||phase=='pick'||cust||invOpen||e.target.closest('button'))return;if(!document.pointerLockElement&&e.button==0&&R.domElement.requestPointerLock)R.domElement.requestPointerLock();if(e.button==0){mL=1;click()}if(e.button==2)mR=1});
 addEventListener('mouseup',e=>{if(e.button==0)mL=0;if(e.button==2)mR=0});addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('mousemove',e=>{if(phase=='menu'||phase=='pick'||cust||invOpen)return;if(document.pointerLockElement||(free&&mR)){const sk=.0025*C.fov/75;yaw-=e.movementX*sk;pitch=Math.max(-1.4,Math.min(1.4,pitch-e.movementY*sk))}});
-['nm','pw','rc','ic'].forEach(i=>$(i).oninput=e=>e.target.value=e.target.value.toLowerCase().replace(/[^a-z0-9]/g,''));
+['nm','rc','ic'].forEach(i=>$(i).oninput=e=>e.target.value=e.target.value.toLowerCase().replace(/[^a-z0-9]/g,''));
 // ---- character editor
 const SK=[0xf2c9a0,0xffdfc4,0xe0ac69,0xc68642,0x8d5524,0x5c3a21,0xcfe8ff,0xb5f5a0],
 CL=[0x111111,0xffffff,0xff4fa3,0x3fa7ff,0xffd23f,0x7cff6b,0xb06bff,0xff7a3f,0xe8222e,0x2d6a4f],
