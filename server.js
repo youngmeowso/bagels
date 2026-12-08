@@ -37,7 +37,7 @@ const server = http.createServer(async (req, res) => {
 
 // ---------- websocket rooms (raw RFC6455) ----------
 const rooms = new Map(), GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11', MAXP = 12;
-const RELAY = new Set(['st', 'sh', 'hit', 'dead', 'it', 'dr', 'ch', 'pc', 'ph', 'rk']);
+const RELAY = new Set(['st', 'sh', 'hit', 'dead', 'it', 'dr', 'ch', 'pc', 'ph', 'rk', 'sb']);
 function frame(str) {
   const p = Buffer.from(str), n = p.length; let h;
   if (n < 126) h = Buffer.from([0x81, n]); else if (n < 65536) { h = Buffer.alloc(4); h[0] = 0x81; h[1] = 126; h.writeUInt16BE(n, 2) } else { h = Buffer.alloc(10); h[0] = 0x81; h[1] = 127; h.writeBigUInt64BE(BigInt(n), 2) }
@@ -51,7 +51,7 @@ server.on('upgrade', (req, sock) => {
   let nm = (u.searchParams.get('name') || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 12); if (nm.length < 2) nm = 'player';
   const code = (u.searchParams.get('room') || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 16), key = req.headers['sec-websocket-key'];
   if (!code || !key) { sock.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); return sock.destroy() }
-  let room = rooms.get(code); if (!room) rooms.set(code, room = { code, started: false, rocket: false, timer: null, clients: new Map(), nid: 1, taken: new Set(), opened: new Set(), pieces: new Map(), drops: new Map() });
+  let room = rooms.get(code); if (!room) rooms.set(code, room = { code, started: false, rocket: false, broken: new Set(), timer: null, clients: new Map(), nid: 1, taken: new Set(), opened: new Set(), pieces: new Map(), drops: new Map() });
   if (room.clients.size >= MAXP) { sock.write('HTTP/1.1 503 Room Full\r\n\r\n'); return sock.destroy() }
   sock.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + crypto.createHash('sha1').update(key + GUID).digest('base64') + '\r\n\r\n');
   sock.setNoDelay(true);
@@ -59,7 +59,7 @@ server.on('upgrade', (req, sock) => {
   const c = { sock, name, id: room.nid++, room, look: null, st: null, buf: Buffer.alloc(0), frag: null, dead: false, rate: 0, alive: true };
   room.clients.set(c.id, c);
   send(c, { t: 'welcome', id: c.id, players: [...room.clients.values()].filter(o => o !== c).map(o => ({ id: o.id, name: o.name, look: o.look, st: o.st, ready: !!o.ready })), started: room.started,
-    state: { taken: [...room.taken], opened: [...room.opened], pieces: [...room.pieces.values()].map(p => p.msg), drops: [...room.drops.values()], rocket: room.rocket } });
+    state: { taken: [...room.taken], opened: [...room.opened], pieces: [...room.pieces.values()].map(p => p.msg), drops: [...room.drops.values()], rocket: room.rocket, broken: [...room.broken] } });
   const rl = setInterval(() => { c.rate = 0 }, 1000); const pg = setInterval(() => { if (!c.alive) return c.sock.destroy(); c.alive = false; if (c.sock.writable) c.sock.write(Buffer.from([0x89, 0])) }, 20000);
   function close() { if (c.dead) return; c.dead = true; clearInterval(rl); clearInterval(pg); if (room.clients.get(c.id) === c) { room.clients.delete(c.id); bcast(room, { t: 'leave', id: c.id }) } if (!room.clients.size) { clearTimeout(room.timer); rooms.delete(code) } else checkStart(room) }
   sock.on('close', close); sock.on('error', close);
@@ -91,6 +91,7 @@ function onMsg(c, s) {
   else if (m.t === 'dr') { if (room.drops.size < 1500) room.drops.set(m.id, m) }
   else if (m.t === 'ch') room.opened.add(m.i);
   else if (m.t === 'rk') room.rocket = true;
+  else if (m.t === 'sb') { if (Number.isInteger(m.id) && room.broken.size < 30000) room.broken.add(m.id) }
   else if (m.t === 'pc') { if (typeof m.k === 'string' && Array.isArray(m.tl) && m.tl.length <= 16 && room.pieces.size < 4000) room.pieces.set(m.k, { msg: m, hp: +m.hp || 100 }) }
   else if (m.t === 'ph') { const p = room.pieces.get(m.k); if (p) { p.hp -= +m.a || 0; if (p.hp <= 0) room.pieces.delete(m.k) } }
   bcast(room, m, c);
